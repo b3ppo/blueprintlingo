@@ -41,7 +41,7 @@ function loadLang(code){
   BW.slice(0,S.p.next).forEach((w,i)=>{if(!S.r[w.id])S.r[w.id]={b:1,due:addDays(today(),i%5)}});
   cust().filter(c=>c.learned&&!S.r[c.id]).forEach((c,i)=>{S.r[c.id]={b:1,due:addDays(today(),i%5)}});
   plan=null;L=null;IM.res=null;CV.busy=false;CV.err='';CV.hint=null;
-  document.documentElement.lang='de';document.title='Bau-Sprachen · '+P.name;
+  document.documentElement.lang='de';document.title='BlueprintLingo · '+P.name;
 }
 const save=()=>sv('bs.'+lang,S);
 function addCustom(c){if(!c||!c.id||byId[c.id])return;const w={id:c.id,t:c.t,de:c.de,ex:c.ex||'',tip:c.tip||'',ls:c.ls||'',cat:'Importiert'};words.push(w);byId[c.id]=w}
@@ -608,7 +608,7 @@ function importV(){
 
 /* ================= Profil & Sicherung ================= */
 function pickV(first){
-  return `<section class="hello"><div class="kick">${first?'Willkommen bei Bau-Sprachen':'Sprache'}</div><h1>${first?'Welche Sprache willst du lernen?':'Sprache wechseln'}</h1>
+  return `<section class="hello"><div class="kick">${first?'Willkommen bei BlueprintLingo':'Sprache'}</div><h1>${first?'Welche Sprache willst du lernen?':'Sprache wechseln'}</h1>
   <p class="mute" style="margin:6px 0 0">Fortschritt und Fehler-Tagebuch werden für jede Sprache getrennt gespeichert.</p>
   <div class="langs">${LANGS.map(c=>{const p=window.PACKS[c],s=ld('bs.'+c);return `<button data-lang="${c}" aria-pressed="${lang===c}">${p.name}<small>${esc(p.title)}${s&&s.p&&s.p.next?` · ${s.p.next} gelernt`:''}</small></button>`}).join('')}</div></section>`;
 }
@@ -629,7 +629,7 @@ function exportBackup(){
   const data={app:'bau-sprachen',v:2,at:new Date().toISOString(),cfg:{model:CFG.model,rate:CFG.rate,lvl:CFG.lvl,auto:CFG.auto},lang,data:{}};
   LANGS.forEach(c=>{const s=ld('bs.'+c);if(s)data.data[c]=s});
   const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`bau-sprachen-sicherung-${today()}.json`;document.body.appendChild(a);a.click();
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`blueprintlingo-sicherung-${today()}.json`;document.body.appendChild(a);a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
 }
 function importBackup(f){

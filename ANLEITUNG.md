@@ -1,25 +1,27 @@
-# Bau-Sprachen – Installation auf dem iPhone
+# BlueprintLingo – Installation auf dem iPhone
+
+BlueprintLingo ist der Bauplan für deine Fachsprache: Englisch, Spanisch, Schwedisch und Italienisch für Architekten.
 
 Fachsprachen für Architekten: Englisch, Spanisch, Schwedisch und Italienisch.
 Die App läuft komplett ohne Claude. Sie wird einmal kostenlos bei GitHub Pages online gestellt und dann auf dem iPhone zum Home-Bildschirm hinzugefügt.
 
 ## 1. Online stellen (einmalig, am Mac, ca. 10 Minuten)
 
-1. Die ZIP-Datei auf dem Mac entpacken. Es entsteht der Ordner `bau-sprachen`.
+1. Die ZIP-Datei auf dem Mac entpacken. Es entsteht der Ordner `blueprintlingo`.
 2. Auf **github.com** ein kostenloses Konto anlegen und anmelden.
 3. Oben rechts auf **+** und dann **New repository** klicken.
-   - Repository name: `bau-sprachen`
+   - Repository name: `blueprintlingo`
    - **Public** auswählen (GitHub Pages ist nur für öffentliche Projekte kostenlos)
    - Auf **Create repository** klicken.
 4. Auf der nächsten Seite den Link **„uploading an existing file“** anklicken.
-5. Den **Inhalt** des Ordners `bau-sprachen` in das Browserfenster ziehen, also die Dateien `index.html`, `app.js`, `manifest.json` und `sw.js` sowie die Ordner `data` und `icons`. Nicht den Ordner selbst hineinziehen.
+5. Den **Inhalt** des Ordners `blueprintlingo` in das Browserfenster ziehen, also die Dateien `index.html`, `app.js`, `manifest.json` und `sw.js` sowie die Ordner `data` und `icons`. Nicht den Ordner selbst hineinziehen.
    Falls Safari die Ordner nicht mit hochlädt: Chrome verwenden.
 6. Unten auf **Commit changes** klicken.
 7. Oben auf **Settings** klicken, dann links auf **Pages**.
    - Unter „Build and deployment“ → Source: **Deploy from a branch**
    - Branch: **main**, Ordner: **/ (root)**, dann **Save**.
 8. Nach 1–2 Minuten erscheint oben auf derselben Seite die Adresse, zum Beispiel
-   `https://DEINNAME.github.io/bau-sprachen/`
+   `https://DEINNAME.github.io/blueprintlingo/`
 
 ## 2. Auf dem iPhone installieren
 
@@ -64,6 +66,6 @@ Unter **Gespräch** wählst du ein Niveau und eine Situation, zum Beispiel Bauhe
 - Das Projekt bei GitHub ist öffentlich. Darin stehen aber nur die App und die Wortlisten,
   keine persönlichen Daten und kein Schlüssel.
 - **Änderungen:** Dateien bei GitHub neu hochladen und in `sw.js` die Versionsnummer
-  (z. B. `bau-sprachen-v3` → `v4`) erhöhen. Dann holt sich das iPhone die neue Version.
+  (z. B. `bau-sprachen-v4` → `v5`) erhöhen. Dann holt sich das iPhone die neue Version.
 - **Eigene Begriffe fürs Wörterbuch:** In `data/glossary.js` eine Zeile im Format
   `Deutsch|Englisch|Spanisch|Schwedisch|Italienisch` ergänzen.

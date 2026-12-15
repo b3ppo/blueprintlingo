@@ -1,13 +1,13 @@
 {
-  "name": "Bau-Sprachen",
-  "short_name": "Bau-Sprachen",
+  "name": "BlueprintLingo – Fachsprachen für Architekten",
+  "short_name": "BlueprintLingo",
   "description": "Fachsprachen für Architekten: Englisch, Spanisch, Schwedisch und Italienisch in 5 Minuten am Tag.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#15171a",
-  "theme_color": "#15171a",
+  "background_color": "#0E1116",
+  "theme_color": "#0E1116",
   "icons": [
     {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
     {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
