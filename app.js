@@ -58,10 +58,19 @@ function aud(m){const el=$('#aud');el.textContent=m;el.className=m?'show':'';cle
 function voice(){try{const v=speechSynthesis.getVoices(),c=P.voice.toLowerCase().replace('_','-');return v.find(x=>x.lang.toLowerCase().replace('_','-')===c)||v.find(x=>x.lang.toLowerCase().startsWith(P.code))||null}catch(e){return null}}
 let playing=null;
 function markPlay(){document.querySelectorAll('[data-say]').forEach(b=>{const on=playing!==null&&b.dataset.say===playing;b.classList.toggle('playing',on);b.setAttribute('aria-pressed',on?'true':'false')})}
-function stopSay(){try{speechSynthesis.cancel()}catch(e){}playing=null;markPlay()}
+function stopSay(){try{speechSynthesis.cancel()}catch(e){}try{stopG()}catch(e){}playing=null;markPlay()}
 function say(t,rate){
-  if(!('speechSynthesis' in window)){aud('Dieses Gerät kann keinen Text vorlesen.');return}
   if(playing===t){stopSay();return}
+  if(gOn()){
+    stopSay();playing=t;markPlay();acUnlock();
+    const r=rate||CFG.rate,end=()=>{if(playing===t){playing=null;markPlay()}};
+    gSynth(t,r).then(buf=>{if(playing!==t)return;return playBuf(buf,end)}).catch(e=>{if(playing!==t)return;playing=null;aud(gErrMsg(e)+' Ich nehme die iPhone-Stimme.');sayIOS(t,rate)});
+    return;
+  }
+  sayIOS(t,rate);
+}
+function sayIOS(t,rate){
+  if(!('speechSynthesis' in window)){aud('Dieses Gerät kann keinen Text vorlesen.');return}
   try{
     const u=new SpeechSynthesisUtterance(t);u.lang=P.voice;u.rate=rate||CFG.rate;const v=voice();if(v)u.voice=v;
     let ok=false;u.onstart=()=>{ok=true;playing=t;markPlay()};
@@ -70,6 +79,56 @@ function say(t,rate){
     setTimeout(()=>{if(!ok){end();aud(`Kein Ton? Lautstärke hochdrehen und den Stummschalter ausschalten. Fehlt die ${P.name}-Stimme: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen.`)}},1800);
   }catch(e){aud('Vorlesen hat nicht geklappt.')}
 }
+/* ================= Premium-Stimmen (Google Cloud) ================= */
+let AC=null,SRC=null;
+function acUnlock(){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}
+}
+document.addEventListener('pointerdown',acUnlock,true);document.addEventListener('click',acUnlock,true);
+let DBP=null;
+function idb(){if(DBP)return DBP;DBP=new Promise((res,rej)=>{const r=indexedDB.open('bl-tts',1);r.onupgradeneeded=()=>r.result.createObjectStore('a');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return DBP}
+async function ttsGet(k){try{const d=await idb();return await new Promise(res=>{const q=d.transaction('a').objectStore('a').get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(e){return null}}
+async function ttsPut(k,v){try{const d=await idb();await new Promise(res=>{const t=d.transaction('a','readwrite');t.objectStore('a').put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}
+async function ttsClear(){try{const d=await idb();await new Promise(res=>{const t=d.transaction('a','readwrite');t.objectStore('a').clear();t.oncomplete=res;t.onerror=res})}catch(e){}}
+async function ttsCount(){try{const d=await idb();return await new Promise(res=>{const q=d.transaction('a').objectStore('a').count();q.onsuccess=()=>res(q.result);q.onerror=()=>res(0)})}catch(e){return 0}}
+const GV={list:{},err:''};
+async function gVoices(code){
+  if(GV.list[code])return GV.list[code];
+  const loc=window.PACKS[code].voice;
+  const r=await fetch(`https://texttospeech.googleapis.com/v1/voices?languageCode=${encodeURIComponent(loc)}&key=${encodeURIComponent(CFG.gkey)}`);
+  if(!r.ok){const e=new Error('http');e.status=r.status;throw e}
+  const j=await r.json();
+  const rank=n=>/Chirp3-HD/.test(n)?0:/Chirp-HD/.test(n)?1:/Studio/.test(n)?2:/Neural2/.test(n)?3:/Wavenet/.test(n)?4:9;
+  const v=(j.voices||[]).filter(x=>(x.languageCodes||[]).includes(loc)).map(x=>({name:x.name,g:x.ssmlGender,r:rank(x.name)})).filter(x=>x.r<9).sort((a,b)=>a.r-b.r||a.name.localeCompare(b.name));
+  GV.list[code]=v;return v;
+}
+async function gVoiceName(){
+  CFG.gv=CFG.gv||{};
+  if(CFG.gv[P.code])return CFG.gv[P.code];
+  const v=await gVoices(P.code);if(!v.length)throw new Error('novoice');
+  CFG.gv[P.code]=v[0].name;sv('bs.cfg',CFG);return v[0].name;
+}
+async function gSynth(text,rate){
+  const name=await gVoiceName(),k=name+'|'+rate+'|'+text;
+  let buf=await ttsGet(k);if(buf)return buf;
+  const body=r=>JSON.stringify({input:{text},voice:{languageCode:P.voice,name},audioConfig:Object.assign({audioEncoding:'MP3'},r?{speakingRate:r}:{})});
+  const url=`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(CFG.gkey)}`;
+  let res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:body(rate)});
+  if(res.status===400&&rate)res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:body(null)});
+  if(!res.ok){const e=new Error('http');e.status=res.status;throw e}
+  const j=await res.json(),bin=atob(j.audioContent||'');const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+  buf=u8.buffer;await ttsPut(k,buf);return buf;
+}
+function stopG(){try{if(SRC){SRC.onended=null;SRC.stop()}}catch(e){}SRC=null}
+async function playBuf(buf,onend){
+  acUnlock();if(!AC)throw new Error('noac');
+  const ab=await AC.decodeAudioData(buf.slice(0));
+  stopG();const s=AC.createBufferSource();s.buffer=ab;s.connect(AC.destination);s.onended=onend;SRC=s;s.start(0);
+}
+const gOn=()=>!!(CFG.gkey&&CFG.gtts!==false);
+function gErrMsg(e){const s=e&&e.status;return s===403?'Google-Stimmen: Schlüssel nicht freigegeben (Text-to-Speech-API aktiviert und Schlüssel für diese Seite erlaubt?).':s===400?'Google-Stimmen: Der Schlüssel wird nicht akzeptiert.':s===429?'Google-Stimmen: gerade zu viele Anfragen.':e&&e.message==='novoice'?`Google hat für ${P.name} keine passende Stimme gefunden.`:!navigator.onLine?'Offline – neue Sätze brauchen Internet, gespeicherte laufen offline.':'Google-Stimme nicht erreichbar.'}
+
 function unlockAudio(){try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
 try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices()}catch(e){}
 
@@ -630,10 +689,42 @@ function setV(){
   <p class="mute" style="font-size:14px">Google benennt seine Modelle öfter um. Meldet die App „Modell gibt es nicht“, trag den aktuellen Namen eines kostenlosen Flash-Modells aus AI Studio ein.</p>
   <div class="row"><button class="pri" id="bSaveKey">Speichern</button>${CFG.key?'<button id="bDelKey">Schlüssel löschen</button>':''}</div>
   <p class="mute" style="font-size:14px">Der Schlüssel bleibt nur auf diesem Gerät.</p></section>
+  ${gSection()}
   <section class="card"><div class="kick">Sicherung</div><h2 class="ins">Fortschritt sichern</h2>
   <p style="margin:0">Dein Fortschritt liegt nur auf diesem Gerät. Lade ab und zu eine Sicherung herunter, zum Beispiel in iCloud Drive.</p>
   <div class="row"><button class="pri" id="bExport">Sicherung herunterladen</button><label class="fbtn">Sicherung laden<input type="file" id="fBackup" accept=".json,application/json" hidden></label></div>
   <p class="mute" style="font-size:14px">Enthält alle Sprachen, aber nicht deinen Gemini-Schlüssel.</p></section>`;
+}
+
+const PL={busy:false,n:0,tot:0,err:''};
+function preTexts(){const a=[];BW.concat(cust().map(c=>byId[c.id]).filter(Boolean)).forEach(w=>{a.push(w.t);if(w.ex)a.push(w.ex)});PH.forEach(w=>a.push(w.t));return [...new Set(a)]}
+function gSection(){
+  const k=!!CFG.gkey,v=GV.list[P.code],cur=(CFG.gv||{})[P.code]||'',tx=preTexts(),ch=tx.reduce((a,b)=>a+b.length,0);
+  const lab=n=>n.replace(P.voice+'-','').replace('Chirp3-HD-','Chirp 3 HD · ').replace('Neural2-','Neural2 · ').replace('Wavenet-','WaveNet · ').replace('Studio-','Studio · ');
+  return `<section class="card"><div class="kick">Premium-Stimmen</div><h2 class="ins">Natürliche Google-Stimmen</h2>
+  <p style="margin:0">Mit einem Google-Cloud-Schlüssel spricht die App mit sehr natürlichen KI-Stimmen. Jeder Satz wird nur einmal erzeugt und dann auf diesem Gerät gespeichert – danach läuft er auch offline und kostet nichts mehr. Ohne Schlüssel nutzt die App die iPhone-Stimmen.</p>
+  <label class="f" for="iGKey">Google-Cloud-Schlüssel (Text-to-Speech)</label><input type="password" id="iGKey" autocomplete="off" value="${esc(CFG.gkey||'')}" placeholder="AIza…">
+  <div class="row"><button class="pri" id="bSaveG">Speichern</button>${k?`<button id="bGOn" aria-pressed="${gOn()}">${gOn()?'Premium-Stimmen: an':'Premium-Stimmen: aus'}</button><button id="bDelG">Schlüssel löschen</button>`:''}</div>
+  ${k?`<label class="f" for="selV">Stimme für ${P.name}</label>
+  ${v?(v.length?`<select id="selV">${v.map(x=>`<option value="${esc(x.name)}" ${x.name===cur?'selected':''}>${esc(lab(x.name))}${x.g==='FEMALE'?' (weiblich)':x.g==='MALE'?' (männlich)':''}</option>`).join('')}</select>`:`<p class="tip">Für ${P.name} wurde keine passende Stimme gefunden.</p>`):`<p class="mute" style="margin:0">${GV.err?esc(GV.err):'Stimmen werden geladen …'}</p>`}
+  <div class="row">${sayBtn(BW[2]?BW[2].ex||BW[2].t:P.title,'Probe hören')}</div>
+  <label class="f">Einmal alles vorab laden</label>
+  <p class="mute" style="margin:0 0 6px;font-size:14px">${tx.length} Wörter, Sätze und Wendungen für ${P.name}, zusammen rund ${Math.round(ch/1000)}.000 Zeichen. Danach funktioniert die Sprachausgabe dieser Sprache komplett offline.</p>
+  ${PL.busy?`<div class="bar0"><i style="width:${PL.tot?Math.round(PL.n/PL.tot*100):0}%"></i></div><p class="mute" style="font-size:14px">${PL.n} von ${PL.tot} geladen …</p>`:`<div class="row" style="margin-top:6px"><button id="bPre">Alles für ${P.name} laden</button><button id="bClrTTS">Gespeicherte Stimmen löschen</button></div>`}
+  ${PL.err?`<p class="tip">${esc(PL.err)}</p>`:''}
+  <p class="mute" style="font-size:13px">Gespeichert auf diesem Gerät: <span id="ttsN">…</span> Sätze.</p>`:''}
+  <p class="mute" style="font-size:13px">Der Schlüssel bleibt nur auf diesem Gerät. Abgerechnet wird über dein Google-Cloud-Konto – die Mengen dieser App liegen weit unter der kostenlosen Monatsgrenze.</p></section>`;
+}
+async function preloadAll(){
+  if(PL.busy||!CFG.gkey)return;const tx=preTexts();Object.assign(PL,{busy:true,n:0,tot:tx.length,err:''});render();
+  try{for(const t of tx){await gSynth(t,CFG.rate);PL.n++;if(view==='settings'&&PL.n%5===0)render()}}
+  catch(e){PL.err=gErrMsg(e)+` (${PL.n} von ${PL.tot} geschafft – du kannst später weitermachen.)`}
+  PL.busy=false;render();if(!PL.err)aud(`Fertig: alle ${PL.tot} Sätze für ${P.name} sind gespeichert.`);
+}
+function afterSet(){
+  if(view!=='settings')return;
+  ttsCount().then(n=>{const el=$('#ttsN');if(el)el.textContent=n});
+  if(CFG.gkey&&!GV.list[P.code]&&!GV.loading){GV.loading=true;GV.err='';gVoices(P.code).then(v=>{GV.loading=false;if(!(CFG.gv||{})[P.code]&&v[0]){CFG.gv=CFG.gv||{};CFG.gv[P.code]=v[0].name;sv('bs.cfg',CFG)}render()}).catch(e=>{GV.loading=false;GV.err=gErrMsg(e);render()})}
 }
 function exportBackup(){
   const data={app:'bau-sprachen',v:2,at:new Date().toISOString(),cfg:{model:CFG.model,rate:CFG.rate,lvl:CFG.lvl,auto:CFG.auto},lang,data:{}};
@@ -646,7 +737,7 @@ function importBackup(f){
   f.text().then(x=>{
     const d=JSON.parse(x);if(!d||d.app!=='bau-sprachen'||!d.data)throw 0;
     LANGS.forEach(c=>{if(d.data[c])sv('bs.'+c,d.data[c])});
-    if(d.cfg)CFG=Object.assign(CFG,d.cfg,{key:CFG.key});sv('bs.cfg',CFG);
+    if(d.cfg)CFG=Object.assign(CFG,d.cfg,{key:CFG.key,gkey:CFG.gkey});sv('bs.cfg',CFG);
     loadLang(d.lang&&window.PACKS[d.lang]?d.lang:lang);view='home';render();aud('Sicherung geladen.');
   }).catch(()=>aud('Diese Datei ist keine gültige Sicherung.'));
 }
@@ -660,6 +751,7 @@ function render(){
   a.innerHTML=view==='lesson'?lessonV():view==='done'?doneV():view==='diary'?diaryV():view==='words'?wordsV():view==='import'?importV():view==='talk'?talkV():view==='settings'?setV():homeV();
   const f=a.querySelector('[autofocus]');if(f)f.focus({preventScroll:true});
   markPlay();
+  afterSet();
 }
 function go(v){
   if(v!==view)stopSay();
@@ -716,6 +808,11 @@ document.addEventListener('click',e=>{
     case 'bSaveKey':CFG.key=$('#iKey').value.trim();CFG.model=$('#iModel').value.trim()||'gemini-flash-latest';sv('bs.cfg',CFG);render();aud('Gespeichert.');break;
     case 'bDelKey':CFG.key='';sv('bs.cfg',CFG);render();aud('Schlüssel gelöscht.');break;
     case 'bExport':exportBackup();break;
+    case 'bSaveG':CFG.gkey=$('#iGKey').value.trim();CFG.gtts=true;GV.list={};GV.err='';sv('bs.cfg',CFG);render();aud(CFG.gkey?'Gespeichert – Stimmen werden geladen.':'Gespeichert.');break;
+    case 'bGOn':CFG.gtts=!gOn();sv('bs.cfg',CFG);render();break;
+    case 'bDelG':CFG.gkey='';CFG.gv={};GV.list={};sv('bs.cfg',CFG);render();aud('Google-Schlüssel gelöscht.');break;
+    case 'bPre':preloadAll();break;
+    case 'bClrTTS':ttsClear().then(()=>{render();aud('Gespeicherte Stimmen gelöscht.')});break;
   }
 });
 document.addEventListener('submit',e=>{
@@ -734,6 +831,7 @@ document.addEventListener('change',e=>{
   if(t.id==='fImp'&&t.files&&t.files[0]){const f=t.files[0];if(f.size>2e6){IM.err='Die Datei ist zu groß.';render();return}
     f.text().then(x=>{if(/html?$/i.test(f.name)||/<html/i.test(x))x=new DOMParser().parseFromString(x,'text/html').body.textContent||'';IM.text=x.slice(0,20000);IM.err='';render()}).catch(()=>{IM.err='Die Datei konnte nicht gelesen werden.';render()})}
   if(t.id==='fBackup'&&t.files&&t.files[0])importBackup(t.files[0]);
+  if(t.id==='selV'){CFG.gv=CFG.gv||{};CFG.gv[P.code]=t.value;sv('bs.cfg',CFG);stopSay()}
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden||!S)return;if(view==='lesson'&&L)saveS();else save()});
 
