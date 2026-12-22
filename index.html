@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>BlueprintLingo</title>
 <meta name="description" content="BlueprintLingo – der Bauplan für deine Fachsprache. Für Architekten: Englisch, Spanisch, Schwedisch und Italienisch – Lektionen, Wendungen und KI-Gespräche.">
 <meta name="theme-color" content="#0E1116">
@@ -18,8 +18,8 @@
 <style>
 :root{color-scheme:dark;--bg:#0E1116;--card:#171C25;--card2:#222938;--line:#2A3140;--ink:#EDEFF3;--mute:#A9B1C0;--dim:#5B6577;--blue:#4C8DFF;--blue2:#8DB4FF;--bluebg:#23324D;--mint:#3DDC97;--okbg:#1C2A22;--okline:#2E5A43;--okink:#CDEFDD;--red:#FF8B8B;--redbg:#3A2326;--redline:#6B3539;--warn:#FFE08A;--hd:"Space Grotesk",Inter,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
-html{-webkit-text-size-adjust:100%;background:var(--bg)}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;min-height:100vh;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+html{-webkit-text-size-adjust:100%;background:var(--bg);overflow-x:hidden;overscroll-behavior:none;width:100%}
+body{margin:0;overscroll-behavior:none;width:100%;touch-action:manipulation;overflow-x:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;min-height:100vh;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;min-height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);padding:8px 18px;font-weight:600;-webkit-tap-highlight-color:transparent}
 button:disabled{opacity:.45;cursor:default}
@@ -59,6 +59,13 @@ textarea{font-size:16px;line-height:1.5;resize:vertical}
 .fb .why{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12);font-size:15px}
 .ico{display:inline-flex;align-items:center;gap:8px}
 .ico svg{width:20px;height:20px}
+button svg{flex:none;display:block}
+[data-say]{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+[data-say].playing{background:var(--bluebg);border-color:var(--blue);color:var(--blue2)}
+[data-say].playing .w1{animation:wv 1s ease-in-out infinite}
+[data-say].playing .w2{animation:wv 1s ease-in-out .25s infinite}
+@keyframes wv{0%,100%{opacity:1}50%{opacity:.15}}
+.link[data-say].playing{background:none}
 .sm{min-height:36px;padding:4px 12px;font-size:14px}
 .sm svg{width:16px;height:16px}
 .heard{font-size:17px;min-height:26px;margin-top:10px}
@@ -155,11 +162,12 @@ label.f{display:block;font-weight:600;margin:18px 0 6px}
 .ent li span{color:var(--red);text-decoration:line-through}
 details{margin-top:14px}
 summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
-.wl{width:100%;border-collapse:collapse;font-size:15px}
+.wl{width:100%;border-collapse:collapse;font-size:15px;table-layout:fixed}
+.wl td{overflow-wrap:anywhere}
 .wl td{border-top:1px solid var(--card2);padding:10px 6px;vertical-align:middle}
-.wl td:last-child{text-align:right;width:56px}
+.wl td:last-child{text-align:right}
 .wl button{min-height:38px;padding:4px 10px;border-radius:12px}
-.cat{font-family:var(--hd);font-weight:700;font-size:18px;padding-top:24px!important}
+.cat{font-family:var(--hd);font-weight:700;font-size:18px;padding-top:24px!important;text-align:left!important}
 .st{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--card2);color:var(--mute);white-space:nowrap}
 .st.r{background:var(--redbg);color:var(--red)}.st.g{background:var(--okbg);color:var(--mint)}
 .past{margin:0;padding-left:18px;font-size:15px;color:var(--mute)}
