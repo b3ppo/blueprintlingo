@@ -83,8 +83,15 @@ function sayIOS(t,rate){
 let AC=null,SRC=null;
 function acUnlock(){
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-  try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}
+  try{
+    if(AC&&AC.state==='closed')AC=null;
+    if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();
+    if(AC.state!=='running')AC.resume().catch(()=>{});
+  }catch(e){}
 }
+/* iOS legt den Audio-Kanal nach Hintergrund/Anruf still ("interrupted") – dann frisch anlegen */
+function acFresh(){try{if(AC)AC.close()}catch(e){}AC=null;acUnlock()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&AC&&AC.state!=='running')acFresh()});
 document.addEventListener('pointerdown',acUnlock,true);document.addEventListener('click',acUnlock,true);
 let DBP=null;
 function idb(){if(DBP)return DBP;DBP=new Promise((res,rej)=>{const r=indexedDB.open('bl-tts',1);r.onupgradeneeded=()=>r.result.createObjectStore('a');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return DBP}
@@ -123,11 +130,14 @@ async function gSynth(text,rate){
 function stopG(){try{if(SRC){SRC.onended=null;SRC.stop()}}catch(e){}SRC=null}
 async function playBuf(buf,onend){
   acUnlock();if(!AC)throw new Error('noac');
+  if(AC.state!=='running'){try{await Promise.race([AC.resume(),new Promise(r=>setTimeout(r,400))])}catch(e){}}
+  if(AC.state!=='running'){acFresh();try{await Promise.race([AC.resume(),new Promise(r=>setTimeout(r,400))])}catch(e){}}
+  if(AC.state!=='running')throw new Error('noac');
   const ab=await AC.decodeAudioData(buf.slice(0));
   stopG();const s=AC.createBufferSource();s.buffer=ab;s.connect(AC.destination);s.onended=onend;SRC=s;s.start(0);
 }
 const gOn=()=>!!(CFG.gkey&&CFG.gtts!==false);
-function gErrMsg(e){const s=e&&e.status;return s===403?'Google-Stimmen: Schlüssel nicht freigegeben (Text-to-Speech-API aktiviert und Schlüssel für diese Seite erlaubt?).':s===400?'Google-Stimmen: Der Schlüssel wird nicht akzeptiert.':s===429?'Google-Stimmen: gerade zu viele Anfragen.':e&&e.message==='novoice'?`Google hat für ${P.name} keine passende Stimme gefunden.`:!navigator.onLine?'Offline – neue Sätze brauchen Internet, gespeicherte laufen offline.':'Google-Stimme nicht erreichbar.'}
+function gErrMsg(e){const s=e&&e.status;return s===403?'Google-Stimmen: Schlüssel nicht freigegeben (Text-to-Speech-API aktiviert und Schlüssel für diese Seite erlaubt?).':s===400?'Google-Stimmen: Der Schlüssel wird nicht akzeptiert.':s===429?'Google-Stimmen: gerade zu viele Anfragen.':e&&e.message==='novoice'?`Google hat für ${P.name} keine passende Stimme gefunden.`:e&&e.message==='noac'?'Der Audio-Kanal ist blockiert (App einmal ganz schließen und neu öffnen).':!navigator.onLine?'Offline – neue Sätze brauchen Internet, gespeicherte laufen offline.':'Google-Stimme nicht erreichbar.'}
 
 function unlockAudio(){try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}}
 try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices()}catch(e){}
