@@ -413,16 +413,13 @@ async function testKey(){
   try{
     const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(CFG.model||'gemini-flash-latest')}`,{headers:{'x-goog-api-key':CFG.key}});
     if(r.ok){KS.st='on';KS.msg='✓ Schlüssel funktioniert.'}
-    else{KS.st='off';KS.msg=r.status===404?'✗ Schlüssel ist gültig, aber das Modell gibt es nicht. Trag ein aktuelles Modell ein.':r.status===429?'✗ Schlüssel gültig, aber das Kontingent ist gerade aufgebraucht.':(r.status===400||r.status===401||r.status===403)?'✗ Google nimmt diesen Schlüssel nicht an. Bitte prüfen und neu einfügen.':'✗ Prüfung fehlgeschlagen (Fehler '+r.status+').'}
+    else{KS.st='off';KS.msg=r.status===404?'✗ Schlüssel ist gültig, aber das Modell gibt es nicht. Trag ein aktuelles Modell ein.':r.status===429?'✗ Schlüssel gültig, aber das Kontingent ist gerade aufgebraucht.':(r.status===400||r.status===401||r.status===403)?'✗ Google nimmt diesen Schlüssel nicht an. Bitte prüfen und neu einfügen.':(r.status>=500?'✗ Gemini ist gerade überlastet (Fehler '+r.status+'). Der Schlüssel wurde gespeichert – bitte später nochmal prüfen.':'✗ Prüfung fehlgeschlagen (Fehler '+r.status+').')}
   }catch(e){KS.st='off';KS.msg=navigator.onLine?'✗ Google ist gerade nicht erreichbar.':'✗ Kein Internet – Schlüssel konnte nicht geprüft werden.'}
   if(view==='settings')render();
 }
-async function gem(system,contents,temp){
-  if(!CFG.key){const e=new Error('nokey');e.status='nokey';throw e}
-  if(!navigator.onLine){const e=new Error('off');e.status='off';throw e}
-  const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(CFG.model||'gemini-flash-latest')}:generateContent`;
-  const body={contents,generationConfig:{responseMimeType:'application/json',temperature:temp==null?.7:temp}};
-  if(system)body.systemInstruction={parts:[{text:system}]};
+const FALLBACK_MODELS=['gemini-flash-lite-latest'];
+async function gemOnce(model,body){
+  const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const ac=new AbortController(),to=setTimeout(()=>ac.abort(),30000);
   let r;
   try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':CFG.key},body:JSON.stringify(body),signal:ac.signal})}
@@ -431,17 +428,35 @@ async function gem(system,contents,temp){
   if(!r.ok){const e=new Error('http');e.status=r.status;throw e}
   const j=await r.json();
   const parts=(((j.candidates||[])[0]||{}).content||{}).parts;
-  const txt=(parts||[]).map(p=>p.text||'').join('')||'{}';
+  const txt=(parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('')||'{}';
   return JSON.parse(txt.replace(/^\s*```(json)?/,'').replace(/```\s*$/,'').trim());
+}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function gem(system,contents,temp){
+  if(!CFG.key){const e=new Error('nokey');e.status='nokey';throw e}
+  if(!navigator.onLine){const e=new Error('off');e.status='off';throw e}
+  const body={contents,generationConfig:{responseMimeType:'application/json',temperature:temp==null?.7:temp}};
+  if(system)body.systemInstruction={parts:[{text:system}]};
+  const main=CFG.model||'gemini-flash-latest';
+  const busy=e=>e&&(e.status===503||e.status===500||e.status===502||e.status===504||e.status==='timeout');
+  let first;
+  /* Google meldet bei Überlastung 503 – kurz warten, nochmal, dann auf ein kleineres Modell ausweichen */
+  for(const [m,delay] of [[main,0],[main,1500]].concat(FALLBACK_MODELS.filter(x=>x!==main).map(x=>[x,0]))){
+    if(delay)await wait(delay);
+    try{return await gemOnce(m,body)}
+    catch(e){if(!first)first=e;if(!busy(e)&&m===main)throw e}
+  }
+  throw first;
 }
 function gemErr(e){
   const s=e&&e.status;
   if(s==='nokey')return 'Dafür brauchst du einen kostenlosen Gemini-Schlüssel (Profil).';
   if(s==='off')return 'Dafür braucht die App Internet.';
+  if(s===503||s===500||s===502||s===504)return 'Gemini ist gerade überlastet (Fehler '+s+'). Bitte in ein, zwei Minuten nochmal versuchen.';
   if(s==='timeout')return 'Gemini hat nach 30 Sekunden nicht geantwortet. Bitte nochmal versuchen.';
   if(s==='net')return 'Gemini ist gerade nicht erreichbar. Bitte nochmal versuchen.';
   if(s===429)return 'Das Gratis-Kontingent von Gemini ist gerade aufgebraucht. Bitte in ein paar Minuten nochmal.';
-  if(s===400||s===403)return 'Der Gemini-Schlüssel oder das Modell wird nicht akzeptiert. Bitte unter Profil prüfen.';
+  if(s===400||s===401||s===403)return 'Der Gemini-Schlüssel oder das Modell wird nicht akzeptiert. Bitte unter Profil prüfen.';
   if(s===404)return 'Das Gemini-Modell gibt es so nicht (mehr). Bitte unter Profil den Modellnamen prüfen.';
   return 'Das hat nicht geklappt'+(typeof s==='number'?' (Fehler '+s+')':'')+'. Bitte nochmal versuchen.';
 }
@@ -637,19 +652,40 @@ function diaryV(){
   </section>`+talkDiary();
 }
 function stH(id,isNew){const e=S.e[id];if(e&&!e.res)return '<span class="st r">Fehler</span>';const b=stage(id);if(b)return `<span class="st g">Stufe ${b}/6</span>`;return isNew?'<span class="st">neu</span>':''}
+const WF={q:'',sort:'cat'};
+function wRow(w){return `<tr data-k="${esc(norm(w.t+' '+w.de+' '+(w.cat||'')))}"><td><b lang="${P.code}">${esc(w.t)}</b><div class="mute" style="font-size:14px">${esc(w.de)}${WF.sort==='az'&&w.cat?' · '+esc(w.cat):''}</div>${w.ls?`<div class="lsc">${lsH(w)}</div>`:''}</td><td>${stH(w.id,true)}</td><td><button data-say="${esc(w.t)}" aria-label="${esc(w.t)} anhören">${SPK.replace('<svg','<svg width="18" height="18"')}</button>${S.c[w.id]?`<button data-del="${esc(w.id)}" aria-label="${esc(w.t)} entfernen" style="margin-top:4px">×</button>`:''}</td></tr>`}
 function wordsV(){
   let h='',last='';
-  words.forEach(w=>{
-    if(w.cat!==last){last=w.cat;h+=`<tr><td colspan="3" class="cat">${esc(w.cat)}</td></tr>`}
-    h+=`<tr><td><b lang="${P.code}">${esc(w.t)}</b><div class="mute" style="font-size:14px">${esc(w.de)}</div>${w.ls?`<div class="lsc">${lsH(w)}</div>`:''}</td><td>${stH(w.id,true)}</td><td><button data-say="${esc(w.t)}" aria-label="${esc(w.t)} anhören">${SPK.replace('<svg','<svg width="18" height="18"')}</button>${S.c[w.id]?`<button data-del="${esc(w.id)}" aria-label="${esc(w.t)} entfernen" style="margin-top:4px">×</button>`:''}</td></tr>`;
+  const list=WF.sort==='az'?words.slice().sort((a,b)=>strip(a.t).localeCompare(strip(b.t),P.code)):words;
+  list.forEach(w=>{
+    if(WF.sort==='az'){const L1=(strip(w.t)[0]||'#').toUpperCase();if(L1!==last){last=L1;h+=`<tr class="grp"><td colspan="3" class="cat">${esc(L1)}</td></tr>`}}
+    else if(w.cat!==last){last=w.cat;h+=`<tr class="grp"><td colspan="3" class="cat">${esc(w.cat)}</td></tr>`}
+    h+=wRow(w);
   });
-  const ph=PH.map(w=>`<tr><td><span lang="${P.code}">${esc(w.t)}</span><div class="mute" style="font-size:14px">${esc(w.de)} · ${esc(w.cat)}</div></td><td>${stH(w.id,true)}</td><td><button data-say="${esc(w.t)}" aria-label="Anhören">${SPK.replace('<svg','<svg width="18" height="18"')}</button></td></tr>`).join('');
+  const phl=WF.sort==='az'?PH.slice().sort((a,b)=>strip(a.t).localeCompare(strip(b.t),P.code)):PH;
+  const ph=phl.map(w=>`<tr data-k="${esc(norm(w.t+' '+w.de+' '+w.cat))}"><td><span lang="${P.code}">${esc(w.t)}</span><div class="mute" style="font-size:14px">${esc(w.de)} · ${esc(w.cat)}</div></td><td>${stH(w.id,true)}</td><td><button data-say="${esc(w.t)}" aria-label="Anhören">${SPK.replace('<svg','<svg width="18" height="18"')}</button></td></tr>`).join('');
   const due=dueItems().length;
   return `<section class="hello"><div class="kick">${P.name}</div><h1>Wörter & Wendungen</h1>
   <p class="mute" style="margin:6px 0 0">${nLearned()} von ${words.length} Wörtern gelernt · ${PH.filter(p=>S.r[p.id]).length} von ${PH.length} Wendungen${cust().length?` · ${cust().length} importiert`:''}. Die Stufe zeigt, wie sicher du ein Wort kannst: je höher, desto seltener kommt es wieder.</p>
   <div class="row"><button class="pri" id="bImp">Wörter aus Mail/Text importieren</button>${due?`<button id="bReview">${due} fällig – wiederholen</button>`:''}</div></section>
-  <section class="card"><table class="wl"><colgroup><col><col style="width:86px"><col style="width:56px"></colgroup>${h}</table></section>
-  <section class="card"><div class="kick">Wendungen</div><table class="wl"><colgroup><col><col style="width:86px"><col style="width:56px"></colgroup>${ph}</table></section>`;
+  <section class="card wsearch"><label class="f" for="iWSearch" style="margin-top:0">Suchen (${P.name} oder Deutsch)</label>
+  <input type="search" id="iWSearch" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="z. B. Fassade" value="${esc(WF.q)}">
+  <div class="seg" role="group" aria-label="Sortierung"><button data-wsort="cat" aria-pressed="${WF.sort==='cat'}">Kategorien</button><button data-wsort="az" aria-pressed="${WF.sort==='az'}">A–Z</button></div>
+  <p class="mute" id="wHits" style="margin:0;font-size:14px"></p></section>
+  <section class="card"><table class="wl" id="wlW"><colgroup><col><col style="width:86px"><col style="width:56px"></colgroup>${h}</table></section>
+  <section class="card" id="wlPC"><div class="kick">Wendungen</div><table class="wl" id="wlP"><colgroup><col><col style="width:86px"><col style="width:56px"></colgroup>${ph}</table></section>`;
+}
+/* Filter ohne Neuaufbau der Seite, damit die Tastatur offen bleibt */
+function applyWF(){
+  const q=norm(WF.q),tw=$('#wlW'),tp=$('#wlP');if(!tw)return;
+  let n=0;
+  [tw,tp].forEach(t=>{if(!t)return;let grp=null,grpHit=false;
+    t.querySelectorAll('tr').forEach(r=>{
+      if(r.classList.contains('grp')){if(grp)grp.style.display=grpHit?'':'none';grp=r;grpHit=false;return}
+      const hit=!q||(r.dataset.k||'').includes(q);r.style.display=hit?'':'none';if(hit){grpHit=true;if(t===tw)n++}
+    });if(grp)grp.style.display=grpHit?'':'none'});
+  const pc=$('#wlPC');if(pc&&tp)pc.style.display=[...tp.querySelectorAll('tr')].some(r=>r.style.display!=='none')?'':'none';
+  const h=$('#wHits');if(h)h.textContent=q?(n?`${n} ${n===1?'Wort':'Wörter'} gefunden`:'Keine Wörter gefunden – vielleicht über „Importieren“ hinzufügen?'):'';
 }
 
 /* ================= Import ================= */
@@ -797,7 +833,7 @@ function render(){
   a.innerHTML=view==='lesson'?lessonV():view==='done'?doneV():view==='diary'?diaryV():view==='words'?wordsV():view==='import'?importV():view==='talk'?talkV():view==='settings'?setV():homeV();
   const f=a.querySelector('[autofocus]');if(f)f.focus({preventScroll:true});
   markPlay();
-  afterSet();
+  afterSet();if(view==='words')applyWF();
 }
 function go(v){
   if(v!==view)stopSay();
@@ -815,6 +851,7 @@ document.addEventListener('click',e=>{
   if(t.dataset.rm!==undefined){if(L&&L.ans===null){L.sel.splice(+t.dataset.rm,1);render()}return}
   if(t.dataset.del){delCustom(t.dataset.del);return}
   if(t.dataset.lvl){CFG.lvl=t.dataset.lvl;sv('bs.cfg',CFG);render();return}
+  if(t.dataset.wsort){WF.sort=t.dataset.wsort;render();return}
   if(t.dataset.sc){startTalk(t.dataset.sc);return}
   switch(t.id){
     case 'tabHome':go('home');break;
@@ -870,7 +907,7 @@ document.addEventListener('submit',e=>{
   if(e.target.id==='fSpeak'&&L.ans===null){const v=$('#iSpeak').value.trim();if(v){L.heard=v;evalSpeak()}}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&view==='lesson'&&L&&L.ans!==null&&e.target.tagName!=='BUTTON'&&$('#bNext')){e.preventDefault();next()}});
-document.addEventListener('input',e=>{if(e.target.id==='taImp')IM.text=e.target.value;if(e.target.id==='taMsg'&&S&&S.chat)S.chat.draft=e.target.value});
+document.addEventListener('input',e=>{if(e.target.id==='iWSearch'){WF.q=e.target.value;applyWF();return}if(e.target.id==='taImp')IM.text=e.target.value;if(e.target.id==='taMsg'&&S&&S.chat)S.chat.draft=e.target.value});
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset&&t.dataset.i!==undefined&&IM.res){IM.res[+t.dataset.i].on=t.checked}
