@@ -1,5 +1,5 @@
 // Offline-Speicher der App. Bei jeder Änderung an den Dateien die Versionsnummer erhöhen.
-const CACHE = 'bau-sprachen-v7';
+const CACHE = 'bau-sprachen-v8';
 const FILES = ['./', 'index.html', 'app.js', 'manifest.json',
   'data/glossary.js', 'data/phrases.js', 'data/en.js', 'data/es.js', 'data/sv.js', 'data/it.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];

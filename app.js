@@ -41,7 +41,7 @@ function loadLang(code){
   BW.slice(0,S.p.next).forEach((w,i)=>{if(!S.r[w.id])S.r[w.id]={b:1,due:addDays(today(),i%5)}});
   cust().filter(c=>c.learned&&!S.r[c.id]).forEach((c,i)=>{S.r[c.id]={b:1,due:addDays(today(),i%5)}});
   plan=null;L=null;IM.res=null;CV.busy=false;CV.err='';CV.hint=null;
-  document.documentElement.lang='de';document.title='BlueprintLingo · '+P.name;
+  document.documentElement.lang='de';document.title='BlueprintLingo';
 }
 const save=()=>sv('bs.'+lang,S);
 function addCustom(c){if(!c||!c.id||byId[c.id])return;const w={id:c.id,t:c.t,de:c.de,ex:c.ex||'',tip:c.tip||'',ls:c.ls||'',cat:'Importiert'};words.push(w);byId[c.id]=w}
