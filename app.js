@@ -64,7 +64,7 @@ function say(t,rate){
   if(gOn()){
     stopSay();playing=t;markPlay();acUnlock();
     const r=rate||CFG.rate,end=()=>{if(playing===t){playing=null;markPlay()}};
-    gSynth(t,r).then(buf=>{if(playing!==t)return;return playBuf(buf,end)}).catch(e=>{if(playing!==t)return;playing=null;aud(gErrMsg(e)+' Ich nehme die iPhone-Stimme.');sayIOS(t,rate)});
+    gSynth(t,r).then(buf=>{if(playing!==t)return;return playBuf(buf,end)}).catch(e=>{if(playing!==t)return;playing=null;GV.last=gErrMsg(e);aud(GV.last+' Ich nehme die iPhone-Stimme.');sayIOS(t,rate)});
     return;
   }
   sayIOS(t,rate);
@@ -704,8 +704,10 @@ function gSection(){
   return `<section class="card"><div class="kick">Premium-Stimmen</div><h2 class="ins">Natürliche Google-Stimmen</h2>
   <p style="margin:0">Mit einem Google-Cloud-Schlüssel spricht die App mit sehr natürlichen KI-Stimmen. Jeder Satz wird nur einmal erzeugt und dann auf diesem Gerät gespeichert – danach läuft er auch offline und kostet nichts mehr. Ohne Schlüssel nutzt die App die iPhone-Stimmen.</p>
   <label class="f" for="iGKey">Google-Cloud-Schlüssel (Text-to-Speech)</label><input type="password" id="iGKey" autocomplete="off" value="${esc(CFG.gkey||'')}" placeholder="AIza…">
-  <div class="row"><button class="pri" id="bSaveG">Speichern</button>${k?`<button id="bGOn" aria-pressed="${gOn()}">${gOn()?'Premium-Stimmen: an':'Premium-Stimmen: aus'}</button><button id="bDelG">Schlüssel löschen</button>`:''}</div>
-  ${k?`<label class="f" for="selV">Stimme für ${P.name}</label>
+  <div class="row"><button class="pri" id="bSaveG">Speichern</button>${k?`<button id="bGOn">${gOn()?'Ausschalten':'Einschalten'}</button><button id="bDelG">Schlüssel löschen</button>`:''}</div>
+  ${k?`<p class="gst ${gOn()?'on':'off'}" role="status">${gOn()?'✓ An – die App spricht mit der Google-Stimme.':'✗ Aus – die App spricht gerade mit der iPhone-Stimme. Tippe auf „Einschalten“.'}</p>
+  ${GV.last?`<p class="tip">Letzter Fehler: ${esc(GV.last)}</p>`:''}
+  <label class="f" for="selV">Stimme für ${P.name}</label>
   ${v?(v.length?`<select id="selV">${v.map(x=>`<option value="${esc(x.name)}" ${x.name===cur?'selected':''}>${esc(lab(x.name))}${x.g==='FEMALE'?' (weiblich)':x.g==='MALE'?' (männlich)':''}</option>`).join('')}</select>`:`<p class="tip">Für ${P.name} wurde keine passende Stimme gefunden.</p>`):`<p class="mute" style="margin:0">${GV.err?esc(GV.err):'Stimmen werden geladen …'}</p>`}
   <div class="row">${sayBtn(BW[2]?BW[2].ex||BW[2].t:P.title,'Probe hören')}</div>
   <label class="f">Einmal alles vorab laden</label>
@@ -809,7 +811,7 @@ document.addEventListener('click',e=>{
     case 'bDelKey':CFG.key='';sv('bs.cfg',CFG);render();aud('Schlüssel gelöscht.');break;
     case 'bExport':exportBackup();break;
     case 'bSaveG':CFG.gkey=$('#iGKey').value.trim();CFG.gtts=true;GV.list={};GV.err='';sv('bs.cfg',CFG);render();aud(CFG.gkey?'Gespeichert – Stimmen werden geladen.':'Gespeichert.');break;
-    case 'bGOn':CFG.gtts=!gOn();sv('bs.cfg',CFG);render();break;
+    case 'bGOn':CFG.gtts=!gOn();GV.last='';sv('bs.cfg',CFG);render();break;
     case 'bDelG':CFG.gkey='';CFG.gv={};GV.list={};sv('bs.cfg',CFG);render();aud('Google-Schlüssel gelöscht.');break;
     case 'bPre':preloadAll();break;
     case 'bClrTTS':ttsClear().then(()=>{render();aud('Gespeicherte Stimmen gelöscht.')});break;
@@ -831,7 +833,7 @@ document.addEventListener('change',e=>{
   if(t.id==='fImp'&&t.files&&t.files[0]){const f=t.files[0];if(f.size>2e6){IM.err='Die Datei ist zu groß.';render();return}
     f.text().then(x=>{if(/html?$/i.test(f.name)||/<html/i.test(x))x=new DOMParser().parseFromString(x,'text/html').body.textContent||'';IM.text=x.slice(0,20000);IM.err='';render()}).catch(()=>{IM.err='Die Datei konnte nicht gelesen werden.';render()})}
   if(t.id==='fBackup'&&t.files&&t.files[0])importBackup(t.files[0]);
-  if(t.id==='selV'){CFG.gv=CFG.gv||{};CFG.gv[P.code]=t.value;sv('bs.cfg',CFG);stopSay()}
+  if(t.id==='selV'){CFG.gv=CFG.gv||{};CFG.gv[P.code]=t.value;CFG.gtts=true;GV.last='';sv('bs.cfg',CFG);stopSay();render()}
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden||!S)return;if(view==='lesson'&&L)saveS();else save()});
 
