@@ -474,8 +474,8 @@ async function askHint(){
   if(CV.hint&&CV.hint.n===n){CV.hint.lv=Math.min(3,CV.hint.lv+1);render();scrollChat();return}
   CV.busy=true;CV.err='';render();
   try{
-    const v=await gem(null,[{role:'user',parts:[{text:`Ein deutschsprachiger Architekt (Niveau: ${LVL[S.chat.lvl].n}) übt ${P.name} in diesem Rollenspiel:\n${transcript(S.chat)}\n\nHilf ihm mit der nächsten Antwort, aber gestuft, damit er selbst formuliert. Antworte NUR mit JSON: {"stichworte": 2–4 hilfreiche Stichwörter auf ${P.name}, durch Komma getrennt, "anfang": ein Satzanfang auf ${P.name} mit 3–6 Wörtern, der mit „…“ endet, "t": eine vollständige, natürliche Antwort auf ${P.name} (ein bis zwei Sätze), "de": deutsche Übersetzung davon}`}]}],.6);
-    CV.hint={n,lv:1,kw:S2(v.stichworte),start:S2(v.anfang),t:S2(v.t),de:S2(v.de)};
+    const v=await gem(null,[{role:'user',parts:[{text:`Ein deutschsprachiger Architekt (Niveau: ${LVL[S.chat.lvl].n}) übt ${P.name} in diesem Rollenspiel:\n${transcript(S.chat)}\n\nHilf ihm mit der nächsten Antwort, aber gestuft, damit er selbst formuliert. Antworte NUR mit JSON: {"stichworte": 2–4 hilfreiche Stichwörter auf ${P.name}, durch Komma getrennt, "stichworte_de": dieselben Stichwörter auf Deutsch in gleicher Reihenfolge, "anfang": ein Satzanfang auf ${P.name} mit 3–6 Wörtern, der mit „…“ endet, "anfang_de": deutsche Übersetzung des Satzanfangs, "t": eine vollständige, natürliche Antwort auf ${P.name} (ein bis zwei Sätze), "de": deutsche Übersetzung davon}`}]}],.6);
+    CV.hint={n,lv:1,kw:S2(v.stichworte),kwde:S2(v.stichworte_de),start:S2(v.anfang),startde:S2(v.anfang_de),t:S2(v.t),de:S2(v.de)};
   }catch(e){CV.err=gemErr(e)}
   CV.busy=false;render();scrollChat();
 }
@@ -544,7 +544,8 @@ function goalsH(c){
 function chatV(c){
   const sc=scOf(c),mine=c.msgs.filter(m=>m.r==='me').length,h=CV.hint&&CV.hint.n===c.msgs.length?CV.hint:null;
   const msg=m=>m.r==='ai'?`<div class="msg ai"><div lang="${P.code}">${esc(m.t)}</div><div class="mrow"><button class="ico sm link" data-say="${esc(m.t)}">${SPK}Nochmal hören</button>${m.de?`<details><summary>Übersetzung</summary>${esc(m.de)}</details>`:''}</div></div>`:`<div class="msg me" lang="${P.code}">${esc(m.t)}</div>`;
-  const hb=h?`<div class="hint">${h.lv>=1?`<div><b>Stichworte:</b> <span lang="${P.code}">${esc(h.kw)}</span></div>`:''}${h.lv>=2?`<div style="margin-top:6px"><b>Satzanfang:</b> <span lang="${P.code}">${esc(h.start)}</span></div>`:''}${h.lv>=3?`<div style="margin-top:6px"><b>Vorschlag:</b> <span lang="${P.code}">${esc(h.t)}</span><div style="font-size:14px;opacity:.85">${esc(h.de)}</div><div style="margin-top:6px">${sayBtn(h.t,'Anhören','sm')}</div></div>`:''}</div>`:'';
+  const tr=d=>d?`<details class="htr"><summary>Übersetzung</summary><div>${esc(d)}</div></details>`:'';
+  const hb=h?`<div class="hint">${h.lv>=1?`<div><b>Stichworte:</b> <span lang="${P.code}">${esc(h.kw)}</span>${tr(h.kwde)}</div>`:''}${h.lv>=2?`<div style="margin-top:6px"><b>Satzanfang:</b> <span lang="${P.code}">${esc(h.start)}</span>${tr(h.startde)}</div>`:''}${h.lv>=3?`<div style="margin-top:6px"><b>Vorschlag:</b> <span lang="${P.code}">${esc(h.t)}</span>${tr(h.de)}<div style="margin-top:6px">${sayBtn(h.t,'Anhören','sm')}</div></div>`:''}</div>`:'';
   const hl=!h?'Hilfe':h.lv===1?'Satzanfang zeigen':h.lv===2?'Ganzen Vorschlag zeigen':'Hilfe';
   return `<div class="top"><span class="av" style="width:40px;height:40px;border-radius:50%;background:var(--bluebg);color:var(--blue2);display:grid;place-items:center;font-family:var(--hd);font-weight:700;font-size:14px">${sc.av}</span><div style="flex:1"><b>${esc(sc.n)}</b><div class="mute" style="font-size:13px">${LVL[c.lvl].n} · ${P.name}</div></div><button class="link" id="bEval" ${mine&&!CV.busy?'':'disabled'}>Auswerten</button></div>
   ${goalsH(c)}
