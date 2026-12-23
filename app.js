@@ -275,6 +275,22 @@ function homeV(){
 }
 
 /* ================= Lektion ================= */
+/* Übersetzungen erst auf Antippen */
+const revDe=(de,lab)=>de?`<details class="htr rev"><summary>${lab||'Übersetzung zeigen'}</summary><div class="de">${esc(de)}</div></details>`:'';
+const trBox=t=>`<details class="htr" data-tr="${esc(t)}"><summary>Übersetzung</summary><div class="trv"></div></details>`;
+function trCache(){return ld('bs.tr.'+P.code)||{}}
+async function fillTr(d){
+  const t=d.dataset.tr,box=d.querySelector('.trv');if(!box||box.dataset.done)return;
+  const c=trCache();if(c[t]){box.textContent=c[t];box.dataset.done=1;return}
+  if(!CFG.key){box.textContent='Für Satz-Übersetzungen den Gemini-Schlüssel unter Profil › KI-Funktionen eintragen.';return}
+  box.textContent='Wird übersetzt …';
+  try{
+    const v=await gem(null,[{role:'user',parts:[{text:`Übersetze diesen ${P.name}en Satz aus dem Bauwesen natürlich ins Deutsche. Antworte NUR mit JSON {"de":"…"}.\n\n${t}`}]}],.2);
+    const de=S2(v&&v.de);if(!de)throw new Error('empty');
+    const c2=trCache();c2[t]=de;sv('bs.tr.'+P.code,c2);box.textContent=de;box.dataset.done=1;
+  }catch(e){box.textContent=gemErr(e)}
+}
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.tr!==undefined&&d.open)fillTr(d)},true);
 function lessonV(){
   const s=L.st[L.i],w=s.w,done=L.ans!==null;
   const slow=`<button class="sm" id="bSlow" aria-pressed="${CFG.rate<.8}">${CFG.rate<.8?'Langsam: an':'Langsam: aus'}</button>`;
@@ -282,10 +298,10 @@ function lessonV(){
   const tip=w.tip?`<div class="tip"><b>Achtung:</b> ${esc(w.tip)}</div>`:'';
   let b='';
   if(s.k==='learn'){
-    b=`<div class="kick">Neues Wort · ${esc(w.cat)}</div><div class="big" lang="${P.code}">${esc(w.t)}</div><div class="de">${esc(w.de)}</div>${spk}
-    ${w.ex?`<div class="ex" lang="${P.code}">${esc(w.ex)}<div style="margin-top:6px">${sayBtn(w.ex,'Satz anhören','sm')}</div></div>`:''}${tip}${L.i===0?LEG():''}<div class="row"><button class="pri" id="bNext" autofocus>Weiter</button></div>`;
+    b=`<div class="kick">Neues Wort · ${esc(w.cat)}</div><div class="big" lang="${P.code}">${esc(w.t)}</div>${revDe(w.de)}${spk}
+    ${w.ex?`<div class="ex"><span lang="${P.code}">${esc(w.ex)}</span><div style="margin-top:6px">${sayBtn(w.ex,'Satz anhören','sm')}</div>${trBox(w.ex)}</div>`:''}${tip}${L.i===0?LEG():''}<div class="row"><button class="pri" id="bNext" autofocus>Weiter</button></div>`;
   }else if(s.k==='plearn'){
-    b=`<div class="kick">Neue Wendung · ${esc(w.cat)}</div><h2 lang="${P.code}" style="font-size:clamp(26px,7vw,34px);margin:8px 0 10px">${esc(w.t)}</h2><div class="de">${esc(w.de)}</div>
+    b=`<div class="kick">Neue Wendung · ${esc(w.cat)}</div><h2 lang="${P.code}" style="font-size:clamp(26px,7vw,34px);margin:8px 0 10px">${esc(w.t)}</h2>${revDe(w.de)}
     <div class="row">${sayBtn(w.t)}${slow}</div><div class="info">Wendungen sind fertige Bausteine fürs Gespräch. Am Ende der Lektion setzt du sie im Abschlussgespräch ein.</div><div class="row"><button class="pri" id="bNext" autofocus>Weiter</button></div>`;
   }else if(s.k==='mc'){
     if(!s.o){const pool=shuf(words.filter(x=>x.id!==w.id&&x.cat===w.cat)).concat(shuf(words.filter(x=>x.id!==w.id&&x.cat!==w.cat)));s.o=shuf([w].concat(pool.slice(0,3)))}
@@ -326,7 +342,7 @@ function quickWhy(w,s){
 function fb(w,s){
   const r=L.res,msg=r==='ok'?'Richtig.':r==='near'?'Fast – achte auf die Schreibweise.':'Nicht ganz.';
   const why=r==='ok'?'':`<div class="why">${quickWhy(w,s)}${L.why&&L.why.txt?`<div style="margin-top:8px">${esc(L.why.txt)}</div>${L.why.ex?`<div style="margin-top:6px"><i lang="${P.code}">${esc(L.why.ex)}</i> <span class="mute">– ${esc(L.why.exde)}</span></div>`:''}`:''}${L.why&&L.why.err?`<div class="mute" style="margin-top:6px">${esc(L.why.err)}</div>`:''}</div>`;
-  return `<div class="fb ${r==='ok'?'good':'bad'}"><b class="h">${msg}</b> ${r!=='ok'?`Richtig ist: <b lang="${P.code}">${esc(w.t)}</b>`:''}${w.ex&&r==='ok'?`<div style="margin-top:6px;font-size:15px" lang="${P.code}">${esc(w.ex)}</div>`:''}${why}</div>
+  return `<div class="fb ${r==='ok'?'good':'bad'}"><b class="h">${msg}</b> ${r!=='ok'?`Richtig ist: <b lang="${P.code}">${esc(w.t)}</b>`:''}${w.ex&&r==='ok'?`<div style="margin-top:6px;font-size:15px"><span lang="${P.code}">${esc(w.ex)}</span>${trBox(w.ex)}</div>`:''}${why}</div>
   <div class="row">${sayBtn(w.t)}${r!=='ok'&&CFG.key&&!(L.why&&L.why.txt)?`<button id="bWhy" ${L.why&&L.why.busy?'disabled':''}>${L.why&&L.why.busy?'Erklärt …':'Warum? – KI erklärt'}</button>`:''}<button class="pri" id="bNext" autofocus>Weiter</button></div>`;
 }
 async function askWhy(){
@@ -391,13 +407,23 @@ function doneV(){
 function dueItemsOn(d){return Object.keys(S.r).filter(id=>byId[id]&&S.r[id].due<=d&&S.r[id].due>today()).length}
 
 /* ================= Gemini ================= */
+const KS={st:'',msg:''};
+async function testKey(){
+  KS.st='busy';KS.msg='Schlüssel wird geprüft …';render();
+  try{
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(CFG.model||'gemini-flash-latest')}`,{headers:{'x-goog-api-key':CFG.key}});
+    if(r.ok){KS.st='on';KS.msg='✓ Schlüssel funktioniert.'}
+    else{KS.st='off';KS.msg=r.status===404?'✗ Schlüssel ist gültig, aber das Modell gibt es nicht. Trag ein aktuelles Modell ein.':r.status===429?'✗ Schlüssel gültig, aber das Kontingent ist gerade aufgebraucht.':(r.status===400||r.status===401||r.status===403)?'✗ Google nimmt diesen Schlüssel nicht an. Bitte prüfen und neu einfügen.':'✗ Prüfung fehlgeschlagen (Fehler '+r.status+').'}
+  }catch(e){KS.st='off';KS.msg=navigator.onLine?'✗ Google ist gerade nicht erreichbar.':'✗ Kein Internet – Schlüssel konnte nicht geprüft werden.'}
+  if(view==='settings')render();
+}
 async function gem(system,contents,temp){
   if(!CFG.key){const e=new Error('nokey');e.status='nokey';throw e}
   if(!navigator.onLine){const e=new Error('off');e.status='off';throw e}
-  const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(CFG.model||'gemini-flash-latest')}:generateContent?key=${encodeURIComponent(CFG.key)}`;
+  const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(CFG.model||'gemini-flash-latest')}:generateContent`;
   const body={contents,generationConfig:{responseMimeType:'application/json',temperature:temp==null?.7:temp}};
   if(system)body.systemInstruction={parts:[{text:system}]};
-  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':CFG.key},body:JSON.stringify(body)});
   if(!r.ok){const e=new Error('http');e.status=r.status;throw e}
   const j=await r.json();
   const parts=(((j.candidates||[])[0]||{}).content||{}).parts;
@@ -698,7 +724,8 @@ function setV(){
   <label class="f" for="iKey">API-Schlüssel</label><input type="password" id="iKey" autocomplete="off" value="${esc(CFG.key)}" placeholder="AIza…">
   <label class="f" for="iModel">Modell</label><input type="text" id="iModel" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(CFG.model)}">
   <p class="mute" style="font-size:14px">Google benennt seine Modelle öfter um. Meldet die App „Modell gibt es nicht“, trag den aktuellen Namen eines kostenlosen Flash-Modells aus AI Studio ein.</p>
-  <div class="row"><button class="pri" id="bSaveKey">Speichern</button>${CFG.key?'<button id="bDelKey">Schlüssel löschen</button>':''}</div>
+  <div class="row"><button class="pri" id="bSaveKey" ${KS.st==='busy'?'disabled':''}>Speichern</button>${CFG.key?'<button id="bDelKey">Schlüssel löschen</button>':''}</div>
+  ${KS.msg?`<p class="gst ${KS.st==='on'?'on':KS.st==='off'?'off':''}" role="status">${esc(KS.msg)}</p>`:''}
   <p class="mute" style="font-size:14px">Der Schlüssel bleibt nur auf diesem Gerät.</p></section>
   ${gSection()}
   <section class="card"><div class="kick">Sicherung</div><h2 class="ins">Fortschritt sichern</h2>
@@ -716,10 +743,10 @@ function gSection(){
   <p style="margin:0">Mit einem Google-Cloud-Schlüssel spricht die App mit sehr natürlichen KI-Stimmen. Jeder Satz wird nur einmal erzeugt und dann auf diesem Gerät gespeichert – danach läuft er auch offline und kostet nichts mehr. Ohne Schlüssel nutzt die App die iPhone-Stimmen.</p>
   <label class="f" for="iGKey">Google-Cloud-Schlüssel (Text-to-Speech)</label><input type="password" id="iGKey" autocomplete="off" value="${esc(CFG.gkey||'')}" placeholder="AIza…">
   <div class="row"><button class="pri" id="bSaveG">Speichern</button>${k?`<button id="bGOn">${gOn()?'Ausschalten':'Einschalten'}</button><button id="bDelG">Schlüssel löschen</button>`:''}</div>
-  ${k?`<p class="gst ${gOn()?'on':'off'}" role="status">${gOn()?'✓ An – die App spricht mit der Google-Stimme.':'✗ Aus – die App spricht gerade mit der iPhone-Stimme. Tippe auf „Einschalten“.'}</p>
+  ${k?`${GV.err?'':`<p class="gst ${gOn()?'on':'off'}" role="status">${gOn()?'✓ An – die App spricht mit der Google-Stimme.':'✗ Aus – die App spricht gerade mit der iPhone-Stimme. Tippe auf „Einschalten“.'}</p>`}
   ${GV.last?`<p class="tip">Letzter Fehler: ${esc(GV.last)}</p>`:''}
   <label class="f" for="selV">Stimme für ${P.name}</label>
-  ${v?(v.length?`<select id="selV">${v.map(x=>`<option value="${esc(x.name)}" ${x.name===cur?'selected':''}>${esc(lab(x.name))}${x.g==='FEMALE'?' (weiblich)':x.g==='MALE'?' (männlich)':''}</option>`).join('')}</select>`:`<p class="tip">Für ${P.name} wurde keine passende Stimme gefunden.</p>`):`<p class="mute" style="margin:0">${GV.err?esc(GV.err):'Stimmen werden geladen …'}</p>`}
+  ${v?(v.length?`<select id="selV">${v.map(x=>`<option value="${esc(x.name)}" ${x.name===cur?'selected':''}>${esc(lab(x.name))}${x.g==='FEMALE'?' (weiblich)':x.g==='MALE'?' (männlich)':''}</option>`).join('')}</select>`:`<p class="tip">Für ${P.name} wurde keine passende Stimme gefunden.</p>`):(GV.err?`<p class="gst off" role="status">✗ ${esc(GV.err)}</p><div class="row"><button id="bRetryG">Erneut versuchen</button></div>`:`<p class="mute" style="margin:0">Stimmen werden geladen …</p>`)}
   <div class="row">${sayBtn(BW[2]?BW[2].ex||BW[2].t:P.title,'Probe hören')}</div>
   <label class="f">Einmal alles vorab laden</label>
   <p class="mute" style="margin:0 0 6px;font-size:14px">${tx.length} Wörter, Sätze und Wendungen für ${P.name}, zusammen rund ${Math.round(ch/1000)}.000 Zeichen. Danach funktioniert die Sprachausgabe dieser Sprache komplett offline.</p>
@@ -737,7 +764,7 @@ async function preloadAll(){
 function afterSet(){
   if(view!=='settings')return;
   ttsCount().then(n=>{const el=$('#ttsN');if(el)el.textContent=n});
-  if(CFG.gkey&&!GV.list[P.code]&&!GV.loading){GV.loading=true;GV.err='';gVoices(P.code).then(v=>{GV.loading=false;if(!(CFG.gv||{})[P.code]&&v[0]){CFG.gv=CFG.gv||{};CFG.gv[P.code]=v[0].name;sv('bs.cfg',CFG)}render()}).catch(e=>{GV.loading=false;GV.err=gErrMsg(e);render()})}
+  if(CFG.gkey&&!GV.list[P.code]&&!GV.loading&&GV.fail!==CFG.gkey+'|'+P.code){GV.loading=true;GV.err='';gVoices(P.code).then(v=>{GV.loading=false;if(!(CFG.gv||{})[P.code]&&v[0]){CFG.gv=CFG.gv||{};CFG.gv[P.code]=v[0].name;sv('bs.cfg',CFG)}render()}).catch(e=>{GV.loading=false;GV.err=gErrMsg(e);GV.fail=CFG.gkey+'|'+P.code;render()})}
 }
 function exportBackup(){
   const data={app:'bau-sprachen',v:2,at:new Date().toISOString(),cfg:{model:CFG.model,rate:CFG.rate,lvl:CFG.lvl,auto:CFG.auto},lang,data:{}};
@@ -818,12 +845,13 @@ document.addEventListener('click',e=>{
     case 'bTalkDrop':S.chat=null;CV.hint=null;CV.err='';save();render();break;
     case 'bTalkTake':finishTalk(true);break;
     case 'bTalkDone':finishTalk(false);break;
-    case 'bSaveKey':CFG.key=$('#iKey').value.trim();CFG.model=$('#iModel').value.trim()||'gemini-flash-latest';sv('bs.cfg',CFG);render();aud('Gespeichert.');break;
-    case 'bDelKey':CFG.key='';sv('bs.cfg',CFG);render();aud('Schlüssel gelöscht.');break;
+    case 'bSaveKey':CFG.key=$('#iKey').value.trim();CFG.model=$('#iModel').value.trim()||'gemini-flash-latest';sv('bs.cfg',CFG);if(CFG.key)testKey();else{KS.st='';KS.msg='';render()}break;
+    case 'bDelKey':CFG.key='';KS.st='';KS.msg='';sv('bs.cfg',CFG);render();aud('Schlüssel gelöscht.');break;
     case 'bExport':exportBackup();break;
-    case 'bSaveG':CFG.gkey=$('#iGKey').value.trim();CFG.gtts=true;GV.list={};GV.err='';sv('bs.cfg',CFG);render();aud(CFG.gkey?'Gespeichert – Stimmen werden geladen.':'Gespeichert.');break;
+    case 'bSaveG':CFG.gkey=$('#iGKey').value.trim();CFG.gtts=true;GV.list={};GV.err='';GV.fail='';sv('bs.cfg',CFG);render();aud(CFG.gkey?'Gespeichert – Stimmen werden geladen.':'Gespeichert.');break;
     case 'bGOn':CFG.gtts=!gOn();GV.last='';sv('bs.cfg',CFG);render();break;
-    case 'bDelG':CFG.gkey='';CFG.gv={};GV.list={};sv('bs.cfg',CFG);render();aud('Google-Schlüssel gelöscht.');break;
+    case 'bRetryG':GV.fail='';GV.err='';render();break;
+    case 'bDelG':CFG.gkey='';CFG.gv={};GV.list={};GV.err='';GV.fail='';GV.last='';sv('bs.cfg',CFG);render();aud('Google-Schlüssel gelöscht.');break;
     case 'bPre':preloadAll();break;
     case 'bClrTTS':ttsClear().then(()=>{render();aud('Gespeicherte Stimmen gelöscht.')});break;
   }
