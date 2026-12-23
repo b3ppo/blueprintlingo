@@ -288,7 +288,7 @@ async function fillTr(d){
     const v=await gem(null,[{role:'user',parts:[{text:`Übersetze diesen ${P.name}en Satz aus dem Bauwesen natürlich ins Deutsche. Antworte NUR mit JSON {"de":"…"}.\n\n${t}`}]}],.2);
     const de=S2(v&&v.de);if(!de)throw new Error('empty');
     const c2=trCache();c2[t]=de;sv('bs.tr.'+P.code,c2);box.textContent=de;box.dataset.done=1;
-  }catch(e){box.textContent=gemErr(e)}
+  }catch(e){box.textContent=gemErr(e)+' Zum Wiederholen zu- und wieder aufklappen.'}
 }
 document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.dataset&&d.dataset.tr!==undefined&&d.open)fillTr(d)},true);
 function lessonV(){
@@ -423,7 +423,11 @@ async function gem(system,contents,temp){
   const url=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(CFG.model||'gemini-flash-latest')}:generateContent`;
   const body={contents,generationConfig:{responseMimeType:'application/json',temperature:temp==null?.7:temp}};
   if(system)body.systemInstruction={parts:[{text:system}]};
-  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':CFG.key},body:JSON.stringify(body)});
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),30000);
+  let r;
+  try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':CFG.key},body:JSON.stringify(body),signal:ac.signal})}
+  catch(e){const x=new Error('net');x.status=ac.signal.aborted?'timeout':'net';throw x}
+  finally{clearTimeout(to)}
   if(!r.ok){const e=new Error('http');e.status=r.status;throw e}
   const j=await r.json();
   const parts=(((j.candidates||[])[0]||{}).content||{}).parts;
@@ -434,10 +438,12 @@ function gemErr(e){
   const s=e&&e.status;
   if(s==='nokey')return 'Dafür brauchst du einen kostenlosen Gemini-Schlüssel (Profil).';
   if(s==='off')return 'Dafür braucht die App Internet.';
+  if(s==='timeout')return 'Gemini hat nach 30 Sekunden nicht geantwortet. Bitte nochmal versuchen.';
+  if(s==='net')return 'Gemini ist gerade nicht erreichbar. Bitte nochmal versuchen.';
   if(s===429)return 'Das Gratis-Kontingent von Gemini ist gerade aufgebraucht. Bitte in ein paar Minuten nochmal.';
   if(s===400||s===403)return 'Der Gemini-Schlüssel oder das Modell wird nicht akzeptiert. Bitte unter Profil prüfen.';
   if(s===404)return 'Das Gemini-Modell gibt es so nicht (mehr). Bitte unter Profil den Modellnamen prüfen.';
-  return 'Das hat nicht geklappt. Bitte nochmal versuchen.';
+  return 'Das hat nicht geklappt'+(typeof s==='number'?' (Fehler '+s+')':'')+'. Bitte nochmal versuchen.';
 }
 
 /* ================= Gesprächstrainer ================= */
@@ -449,9 +455,9 @@ const SCN=[
  {id:'supplier',av:'LF',n:'Lieferverzug',d:'Die Fenster kommen vier Wochen später. Du verhandelst mit dem Lieferanten.',role:'Du bist Vertriebsmitarbeiter eines Fensterherstellers. Die Fenster für das Projekt kommen wegen Materialengpässen vier Wochen später als vereinbart. Du entschuldigst dich, bietest aber zunächst wenig an.'},
  {id:'small',av:'PP',n:'Small Talk beim Ortstermin',d:'Lockeres Gespräch mit einer Projektpartnerin, während ihr auf den Termin wartet.',role:'Du bist eine freundliche Projektpartnerin aus einem Ingenieurbüro. Ihr wartet vor einem Ortstermin und plaudert über die Anreise, das Projekt, das Wochenende und Hobbys.'}
 ];
-const LVL={A:{n:'Einsteiger',r:.8,p:'Sprich sehr einfach: kurze Sätze, häufige Wörter, höchstens zwei Sätze pro Antwort, keine Redewendungen.'},
+const LVL={A:{n:'Leicht',r:.8,p:'Sprich sehr einfach: kurze Sätze, häufige Wörter, höchstens zwei Sätze pro Antwort, keine Redewendungen.'},
  B:{n:'Mittel',r:.9,p:'Sprich klar und normal, zwei bis drei Sätze pro Antwort, Fachwörter sind ausdrücklich erwünscht.'},
- C:{n:'Fortgeschritten',r:1,p:'Sprich natürlich und zügig wie ein Muttersprachler, mit Redewendungen, Einwänden und Nachfragen, bis zu vier Sätze.'}};
+ C:{n:'Schwer',r:1,p:'Sprich natürlich und zügig wie ein Muttersprachler, mit Redewendungen, Einwänden und Nachfragen, bis zu vier Sätze.'}};
 const ART=['Grammatik','Wortwahl','Ausdruck','Aussprache'];
 const NOTEN=[['verstaendlichkeit','Verständlichkeit'],['genauigkeit','Genauigkeit'],['satzbau','Satzbau'],['wortschatz','Fachwortschatz']];
 const scOf=c=>c.sc==='custom'?{n:'Eigene Situation',d:c.custom,av:'DU'}:c.sc==='mini'?{n:'Abschlussgespräch',d:c.task,av:'AB'}:SCN.find(x=>x.id===c.sc)||SCN[0];
